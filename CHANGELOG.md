@@ -2,6 +2,12 @@
 
 Notable changes to Meteora Quick Presets. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] - 2026-12-15
+
+### Fixed
+
+- Presets work again. Meteora changed how it displays the price pair, so every preset stopped with "The price is flipped", even when it wasn't.
+
 ## [0.4.2] - 2026-11-20
 
 ### Fixed

@@ -6,6 +6,12 @@ export class PresetError extends Error {}
 // Meteora marks the panel's sections for its guided tour. Nothing else on the page names them.
 const tour = (name: string) => `[data-tour="${name}"]`;
 
+/**
+ * A pair, such as "SOL/TOKEN", on a button that flips the price. Read its title,
+ * because the visible text is split across elements and can be cut short.
+ */
+const PAIR_LABEL = 'button > span[title*="/"]';
+
 export interface TokenField {
   symbol: string;
   input: HTMLInputElement;
@@ -123,10 +129,8 @@ export function readPanel(form: HTMLFormElement): Panel {
   }
 
   const range = requireElement(form.querySelector(tour('price-range')), 'the price range');
-  // The only button in the range with a pair on it, such as "SOL/TOKEN", is the one that flips it.
-  const pairButton = [...range.querySelectorAll('button')].find((button) =>
-    button.innerText.includes('/'),
-  );
+  // The button that flips the price is the only one in the range with a pair on it.
+  const pair = range.querySelector(PAIR_LABEL);
   const autoFillLabel = requireElement(findSpan(form, 'Auto-Fill'), 'the Auto-Fill label');
 
   return {
@@ -140,14 +144,16 @@ export function readPanel(form: HTMLFormElement): Panel {
     strategyButtons,
     minInput: findPriceInput(range, 'Min Price'),
     maxInput: findPriceInput(range, 'Max Price'),
-    pairLabel: pairButton?.innerText.trim() ?? '',
+    pairLabel: pair?.getAttribute('title') ?? '',
   };
 }
 
 /** The pool's live price. It sits outside the Create Position form. */
 export function readPoolPrice(): { value: number; pair: string } {
-  // Its pair, such as "SOL/TOKEN", is the title of a label sitting directly in the button.
-  const pair = [...document.querySelectorAll('button > span[title*="/"]')].find(isVisible);
+  // The price range has a pair button too, but with no price on it.
+  const pair = [...document.querySelectorAll(PAIR_LABEL)].find(
+    (label) => isVisible(label) && !label.closest(tour('price-range')),
+  );
   const button = requireElement(pair?.closest('button'), 'the current pool price');
   return {
     value: parsePrice(button.querySelector('span')?.textContent ?? ''),
