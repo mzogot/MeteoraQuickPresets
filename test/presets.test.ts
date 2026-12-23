@@ -24,7 +24,7 @@ import {
   tickStepBps,
   toSubscriptDigits,
   tokenAmountFor,
-  usesBins,
+  unsupportedReason,
   validatePreset,
   type Preset,
   type PriceGrid,
@@ -78,6 +78,23 @@ test('a name replaces the label but not the details', () => {
   assert.equal(presetDetails(named), '2 SOL | Bid Ask | -74%');
 });
 
+test('Wave needs a % range, since only DLMM Pro has it and Pro has no bins', () => {
+  const wave: Preset = { ...preset, strategy: 'Wave' };
+  assert.equal(validatePreset(wave), null);
+  assert.match(validatePreset({ ...wave, range: { mode: 'bins', bins: 69 } })!, /Wave.*% range/);
+});
+
+test('says why a preset cannot run on a kind of pool', () => {
+  const wave: Preset = { ...preset, strategy: 'Wave' };
+  const bins: Preset = { ...preset, range: { mode: 'bins', bins: 69 } };
+  assert.equal(unsupportedReason(preset, 'dlmm'), null);
+  assert.equal(unsupportedReason(preset, 'dlmm-pro'), null);
+  assert.equal(unsupportedReason(wave, 'dlmm-pro'), null);
+  assert.match(unsupportedReason(wave, 'dlmm')!, /Wave/);
+  assert.equal(unsupportedReason(bins, 'dlmm'), null);
+  assert.match(unsupportedReason(bins, 'dlmm-pro')!, /bins/);
+});
+
 const POOL = '5D6YvjigZaStjPhvehtXj7Xx8DNRGtJAuwgMv1br8k7M';
 const SOL = 'So11111111111111111111111111111111111111112';
 
@@ -111,11 +128,6 @@ test('turns tick spacing into a price step, matching the documented sizes', () =
   assert.equal(tickStepBps(1).toFixed(2), '1.00');
   assert.equal(tickStepBps(100).toFixed(1), '100.5');
   assert.equal(tickStepBps(256).toFixed(0), '259');
-});
-
-test('knows which presets count bins', () => {
-  assert.equal(usesBins(preset), false);
-  assert.equal(usesBins({ ...preset, range: { mode: 'bins', bins: 70 } }), true);
 });
 
 test('keeps the zero count of a DLMM Pro price, which is drawn as 0.0<sub>4</sub>353', () => {

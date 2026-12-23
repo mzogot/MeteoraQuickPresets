@@ -6,7 +6,7 @@ import {
   presetDetails,
   presetLabel,
   ratioLabel,
-  usesBins,
+  unsupportedReason,
   validatePreset,
   type PoolKind,
   type Preset,
@@ -123,7 +123,7 @@ export class PresetBar {
   constructor(private readonly handlers: BarHandlers) {
     this.root.innerHTML = TEMPLATE;
     for (const strategy of STRATEGIES) {
-      this.strategyField.add(new Option(strategy, strategy));
+      this.strategyField.add(new Option(strategy === 'Wave' ? 'Wave (Pro only)' : strategy, strategy));
     }
 
     // Keep typing and clicks here from reaching Meteora's own handlers.
@@ -179,7 +179,7 @@ export class PresetBar {
     this.renderChips();
   }
 
-  /** Presets that count bins are dimmed on DLMM Pro. Clicking one still explains why. */
+  /** Presets that can't run on this kind of pool are dimmed. Clicking one still explains why. */
   setPoolKind(kind: PoolKind): void {
     if (kind === this.poolKind) return;
     this.poolKind = kind;
@@ -205,13 +205,13 @@ export class PresetBar {
     }
     for (const preset of this.presets) {
       const label = presetLabel(preset);
-      const unsupported = this.poolKind === 'dlmm-pro' && usesBins(preset);
+      const unsupported = unsupportedReason(preset, this.poolKind);
       const apply = document.createElement('button');
       apply.type = 'button';
       apply.className = 'apply';
       apply.textContent = label;
       apply.title = unsupported
-        ? `${presetDetails(preset)} (not on DLMM Pro, which has no bins)`
+        ? `${presetDetails(preset)}\n${unsupported}`
         : presetDetails(preset);
       apply.disabled = this.busy;
       apply.addEventListener('click', () => this.handlers.onApply(preset));

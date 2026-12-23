@@ -2,6 +2,12 @@
 
 Notable changes to Meteora Quick Presets. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-23
+
+### Added
+
+- Presets can now use Wave, DLMM Pro's new strategy. DLMM doesn't have it, so Wave presets need a % range and are dimmed on DLMM pools.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

@@ -33,7 +33,7 @@ import {
   startsAtPrice,
   tokenAmountFor,
   typedPct,
-  usesBins,
+  unsupportedReason,
   type Preset,
   type PriceGrid,
   type RatioAmounts,
@@ -162,11 +162,9 @@ export async function applyPreset(
     return waitForQuiet(read, QUIET_MS, QUIET_TIMEOUT_MS, signal);
   };
 
-  if (usesBins(preset) && poolFromPath(location.pathname)?.kind === 'dlmm-pro') {
-    throw new PresetError(
-      'This preset counts bins, and DLMM Pro pools have none. Edit it to use a % range instead.',
-    );
-  }
+  const kind = poolFromPath(location.pathname)?.kind;
+  const unsupported = kind && unsupportedReason(preset, kind);
+  if (unsupported) throw new PresetError(unsupported);
 
   onStep('Checking the panel…');
   const loaded = await waitFor(() => !rangeNotReady(range()), LOAD_TIMEOUT_MS, signal);

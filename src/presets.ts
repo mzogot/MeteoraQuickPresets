@@ -1,4 +1,4 @@
-export const STRATEGIES = ['Spot', 'Curve', 'Bid Ask'] as const;
+export const STRATEGIES = ['Spot', 'Curve', 'Bid Ask', 'Wave'] as const;
 export type Strategy = (typeof STRATEGIES)[number];
 
 export type Side = 'sol' | 'token' | 'ratio';
@@ -53,8 +53,16 @@ export function presetLabel(preset: Preset): string {
   return preset.name || presetDetails(preset);
 }
 
-/** Bin counts only mean something on classic DLMM. */
-export const usesBins = (preset: Preset) => preset.range.mode === 'bins';
+/** Why a preset can't run on a kind of pool, or null when it can. */
+export function unsupportedReason(preset: Preset, kind: PoolKind): string | null {
+  if (kind === 'dlmm-pro' && preset.range.mode === 'bins') {
+    return 'This preset counts bins, and DLMM Pro pools have none. Edit it to use a % range instead.';
+  }
+  if (kind === 'dlmm' && preset.strategy === 'Wave') {
+    return 'This preset uses Wave, which only DLMM Pro pools have. Edit it to use another strategy.';
+  }
+  return null;
+}
 
 export const ratioLabel = (solPct: number) => `${solPct}/${100 - solPct}`;
 
@@ -100,6 +108,9 @@ export function validatePreset(preset: Preset): string | null {
   }
   const { range } = preset;
   if (range.mode === 'bins') {
+    if (preset.strategy === 'Wave') {
+      return 'Wave is only on DLMM Pro, which has no bins. Choose a % range instead.';
+    }
     // A ratio needs a bin on each side of the one the price is in.
     const minBins = preset.side === 'ratio' ? 3 : 2;
     if (!Number.isInteger(range.bins) || range.bins < minBins) {
