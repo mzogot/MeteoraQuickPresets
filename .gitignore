@@ -6,3 +6,6 @@ dist/
 
 # Generated logo drafts: large, and they carry generation metadata
 assets/logo/concepts/
+
+# Social post art: large files, kept locally
+SOURCES/
