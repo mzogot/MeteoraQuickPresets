@@ -103,7 +103,7 @@ A preset only runs when:
 - The panel shows the price as SOL/TOKEN. If it's flipped, click the price to switch it back.
 - For a token-side preset, your connected wallet holds some of that token.
 
-Before showing **Ready**, the extension reads the panel back and checks the amount, strategy, Auto-Fill and price range. If a preset stops early, the bar tells you the panel may be only partly filled.
+Before showing **Ready**, the extension reads the panel back and checks the amount, strategy, Auto-Fill and price range. If the price then moves about 1%, or crosses an edge of your range, the bar tells you to run the preset again. If a preset stops early, the bar tells you the panel may be only partly filled.
 
 The bar reads Meteora's page directly, so a Meteora redesign can break it. When it can't find what it needs, it stops and says so. Always look over the panel and your wallet's confirmation before you create the position.
 

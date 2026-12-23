@@ -20,17 +20,20 @@ import {
   exceedsBalance,
   findMismatch,
   firstStepPct,
+  insideBinPct,
   maxPctForBins,
   minPctForBins,
   oneStepPct,
   parseBalance,
   parseNumber,
   poolFromPath,
+  priceMoveSince,
   ratioAmounts,
   ratioLabel,
   rangeTolerancePct,
   ratioRangeForBins,
   startsAtPrice,
+  staysOnStep,
   tokenAmountFor,
   typedPct,
   unsupportedReason,
@@ -140,12 +143,19 @@ function checkPool(panel: Panel): void {
   }
 }
 
+export interface ReadyPanel {
+  summary: string;
+  range: RangeSnapshot;
+}
+
+/** `lastRange` is what the panel held when a preset last finished on it, if one has. */
 export async function applyPreset(
   form: HTMLFormElement,
   preset: Preset,
+  lastRange: RangeSnapshot | null,
   signal: AbortSignal,
   onStep: (message: string) => void,
-): Promise<string> {
+): Promise<ReadyPanel> {
   const panel = () => readPanel(form);
   const range = () => readRange(form, panel());
   const settle = () => {
@@ -191,9 +201,9 @@ export async function applyPreset(
         ? await setTokenRange(preset, pool, panel, range, settle, signal)
         : preset.side === 'ratio'
           ? await setRatioRange(preset, pool, panel, range, settle, signal)
-          : await setRange(preset, pool, panel, range, settle, signal);
+          : await setRange(preset, pool, lastRange, panel, range, settle, signal);
     verifyPanel(preset, panel());
-    return summary;
+    return { summary, range: range() };
   } catch (error) {
     if (error instanceof PresetError) {
       throw new PresetError(`${error.message} ${PARTIAL_FILL_NOTE}`);
@@ -348,6 +358,22 @@ async function setStrategy(
   if (!selected) throw new PresetError(`${preset.strategy} did not select.`);
 }
 
+/** Moves one end of the range, unless it is already on the bin or tick that `target` means. */
+async function setEdge(
+  edge: 'minInput' | 'maxInput',
+  target: number,
+  grid: PriceGrid,
+  panel: () => Panel,
+  range: () => RangeSnapshot,
+  settle: () => Promise<void>,
+  signal: AbortSignal,
+): Promise<void> {
+  const { minPct, maxPct } = range();
+  if (staysOnStep(grid, edge === 'minInput' ? minPct : maxPct, target)) return;
+  await typeAndCommit(panel()[edge], target.toFixed(2), signal);
+  await settle();
+}
+
 /** Token-only liquidity sits above the price, so Min stays at it and Max is what varies. */
 async function setTokenRange(
   preset: TokenPreset,
@@ -369,8 +395,7 @@ async function setTokenRange(
 
   for (let attempt = 1; ; attempt++) {
     // Max goes first: on a SOL-side range Max is about 0, so Min can't move up to it yet.
-    await typeAndCommit(panel().maxInput, target.toFixed(2), signal);
-    await settle();
+    await setEdge('maxInput', target, grid, panel, range, settle, signal);
     if (!startsAtPrice(grid, range().minPct)) {
       await typeAndCommit(panel().minInput, firstStepPct(grid, 'above').toFixed(2), signal);
       await settle();
@@ -430,10 +455,8 @@ async function setRatioRange(
     if (target.minPct < MIN_PCT_LIMIT) {
       throw new PresetError('That many bins would go past the lowest allowed Min price.');
     }
-    await typeAndCommit(panel().minInput, target.minPct.toFixed(2), signal);
-    await settle();
-    await typeAndCommit(panel().maxInput, target.maxPct.toFixed(2), signal);
-    await settle();
+    await setEdge('minInput', target.minPct, grid, panel, range, settle, signal);
+    await setEdge('maxInput', target.maxPct, grid, panel, range, settle, signal);
 
     const now = readFinalRange(range, grid);
     if (spec.mode === 'bins') {
@@ -468,11 +491,21 @@ async function setRatioRange(
 async function setRange(
   preset: SolPreset,
   pool: PoolInfo,
+  lastRange: RangeSnapshot | null,
   panel: () => Panel,
   range: () => RangeSnapshot,
   settle: () => Promise<void>,
   signal: AbortSignal,
 ): Promise<string> {
+  // Running a preset again leaves Max at the old price. Put it back where it was next to the
+  // price, but only when the price moved it: a Max the user has set stays. DLMM Pro's
+  // SOL-only ranges are handled below.
+  const endsAtTick = pool.kind === 'dlmm-pro' && !preset.autoFill;
+  if (lastRange && !endsAtTick && priceMoveSince(lastRange, range())) {
+    const grid = gridOf(pool, range());
+    await setEdge('maxInput', insideBinPct(lastRange.maxPct, grid.stepBps), grid, panel, range, settle, signal);
+  }
+
   const start = range();
   const grid = gridOf(pool, start);
   const step = grid.stepBps;
@@ -488,7 +521,7 @@ async function setRange(
   // Meteora ends a new SOL-only range at the price, but leaves an old one where it was
   // when the price has moved since. Classic DLMM's Max is the user's to change.
   const maxIsStale = ({ maxPct }: RangeSnapshot) =>
-    pool.kind === 'dlmm-pro' && !preset.autoFill && !endsAtPrice(grid, maxPct);
+    endsAtTick && !endsAtPrice(grid, maxPct);
   const refreshMax = async () => {
     if (!maxIsStale(range())) return;
     await typeAndCommit(panel().maxInput, firstStepPct(grid, 'below').toFixed(2), signal);
@@ -507,8 +540,7 @@ async function setRange(
       throw new PresetError(`Min (${target.toFixed(2)}%) must be below Max (${maxPct}%).`);
     }
 
-    await typeAndCommit(panel().minInput, target.toFixed(2), signal);
-    await settle();
+    await setEdge('minInput', target, grid, panel, range, settle, signal);
     await refreshMax();
 
     const now = readFinalRange(range, grid);

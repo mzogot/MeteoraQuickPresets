@@ -1,14 +1,18 @@
-import { PresetError, findCreateForm } from './dom';
-import { poolFromPath, type Preset } from './presets';
+import { PresetError, findCreateForm, readPanel, readRange, type RangeSnapshot } from './dom';
+import { poolFromPath, priceMovedAway, type Preset } from './presets';
 import { applyPreset } from './runner';
 import { loadPresets, onPresetsChanged, savePresets } from './storage';
 import { PresetBar } from './ui';
 
 const SYNC_DELAY_MS = 150;
+const PRICE_CHECK_MS = 1000;
 
 let presets: Preset[] = [];
 let activeRun: AbortController | null = null;
 let lastUrl = location.href;
+/** The panel a preset last finished on, and the range it had then. */
+let lastReady: { form: HTMLFormElement; range: RangeSnapshot } | null = null;
+let priceWatch: ReturnType<typeof setInterval> | undefined;
 
 const bar = new PresetBar({
   onApply: (preset) => void runPreset(preset),
@@ -33,9 +37,26 @@ async function persist(next: Preset[]): Promise<void> {
   }
 }
 
+/** Ready describes one moment. This replaces it once the price has moved on. */
+function watchPrice(form: HTMLFormElement, ready: RangeSnapshot): void {
+  priceWatch = setInterval(() => {
+    if (!form.isConnected) return clearInterval(priceWatch);
+    let now: RangeSnapshot;
+    try {
+      now = readRange(form, readPanel(form));
+    } catch {
+      return; // Meteora is redrawing the panel. The next check reads it again.
+    }
+    if (!priceMovedAway(ready, now)) return;
+    clearInterval(priceWatch);
+    bar.setStatus('The price has moved since this was filled. Run the preset again.', 'warn');
+  }, PRICE_CHECK_MS);
+}
+
 async function runPreset(preset: Preset): Promise<void> {
   const form = findCreateForm();
   if (activeRun || !form) return;
+  clearInterval(priceWatch);
 
   const controller = new AbortController();
   activeRun = controller;
@@ -51,10 +72,17 @@ async function runPreset(preset: Preset): Promise<void> {
   form.addEventListener('keydown', stopOnUserAction, true);
 
   try {
-    const summary = await applyPreset(form, preset, controller.signal, (step) =>
-      bar.setStatus(step, 'busy'),
+    const lastRange = lastReady?.form === form ? lastReady.range : null;
+    const { summary, range } = await applyPreset(
+      form,
+      preset,
+      lastRange,
+      controller.signal,
+      (step) => bar.setStatus(step, 'busy'),
     );
     bar.setStatus(summary, 'ok');
+    lastReady = { form, range };
+    watchPrice(form, range);
   } catch (error) {
     const message =
       error instanceof PresetError ? error.message : 'Something went wrong. Check the panel.';
@@ -72,6 +100,8 @@ function sync(): void {
   if (location.href !== lastUrl) {
     lastUrl = location.href;
     activeRun?.abort(new PresetError('Stopped because the page changed.'));
+    clearInterval(priceWatch);
+    lastReady = null;
     bar.setStatus('', 'idle');
   }
 

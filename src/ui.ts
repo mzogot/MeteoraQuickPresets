@@ -14,7 +14,7 @@ import {
   type Strategy,
 } from './presets';
 
-export type StatusKind = 'idle' | 'busy' | 'ok' | 'error';
+export type StatusKind = 'idle' | 'busy' | 'ok' | 'warn' | 'error';
 
 export interface BarHandlers {
   onApply(preset: Preset): void;
@@ -42,6 +42,7 @@ const CSS = `
   .empty { margin: 0; color: #a3a3b5; }
   .status { margin: 8px 0 0; color: #a3a3b5; overflow-wrap: anywhere; }
   .status.ok { color: #5fd38d; }
+  .status.warn { color: #f5a24b; }
   .status.error { color: #ff8585; }
   .editor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #2e2e3c; }
   label { display: flex; flex-direction: column; gap: 3px; color: #a3a3b5; }

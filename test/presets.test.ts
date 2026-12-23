@@ -6,6 +6,7 @@ import {
   exceedsBalance,
   findMismatch,
   firstStepPct,
+  insideBinPct,
   maxPctForBins,
   minPctForBins,
   parseBalance,
@@ -14,11 +15,14 @@ import {
   poolFromPath,
   presetDetails,
   presetLabel,
+  priceMoveSince,
+  priceMovedAway,
   quoteMintFromPool,
   rangeTolerancePct,
   ratioAmounts,
   ratioRangeForBins,
   splitBins,
+  staysOnStep,
   startsAtPrice,
   tickSpacingFromPool,
   tickStepBps,
@@ -430,4 +434,82 @@ test('aims at the first usable tick beyond the price, and never on the wrong sid
       }
     }
   }
+});
+
+const pct = (minPct: number, maxPct: number) => ({ minPct, maxPct });
+const near = (actual: number | null, expected: number) =>
+  assert.ok(actual !== null && Math.abs(actual - expected) < 0.0002, `${actual} is not ${expected}`);
+
+test('works out a price move from how the percentages shifted, as seen on live pools', () => {
+  // SOLC-SOL on DLMM Pro, 0.0₄3534 to 0.0₄3494, and cbBTC-SOL on DLMM, 793.87 to 794.03.
+  near(priceMoveSince(pct(-73.86, -1.06), pct(-73.56, 0.07)), 3494 / 3534 - 1);
+  near(priceMoveSince(pct(-74, 0), pct(-74.01, -0.02)), 794.03 / 793.87 - 1);
+  assert.equal(priceMoveSince(pct(-74, 0), pct(-74, 0)), 0);
+});
+
+test('does not take an edited or unreadable range for a price move', () => {
+  assert.equal(priceMoveSince(pct(-74, 0), pct(-60, 0)), null);
+  assert.equal(priceMoveSince(pct(-74, 0), pct(-74, 5)), null);
+  assert.equal(priceMoveSince(pct(-74, 0), pct(Number.NaN, 0)), null);
+  assert.equal(priceMoveSince(pct(-74, 0), pct(-74, Number.NaN)), null);
+  assert.equal(priceMovedAway(pct(-74, 0), pct(-74, 5)), false);
+});
+
+/** The same range after the price moves by a fraction, with two decimals like the panel. */
+const afterMove = (range: { minPct: number; maxPct: number }, move: number) => {
+  const shift = (value: number) => Number((((1 + value / 100) / (1 + move) - 1) * 100).toFixed(2));
+  return pct(shift(range.minPct), shift(range.maxPct));
+};
+
+test('warns once the price has moved about 1% either way', () => {
+  for (const range of [pct(-74, -0.6), pct(0.6, 100), pct(-40, 10), pct(-99, 900)]) {
+    assert.equal(priceMovedAway(range, afterMove(range, 0.004)), false);
+    assert.equal(priceMovedAway(range, afterMove(range, -0.004)), false);
+    assert.equal(priceMovedAway(range, afterMove(range, 0.011)), true);
+    assert.equal(priceMovedAway(range, afterMove(range, -0.011)), true);
+  }
+});
+
+test('warns sooner when the price crosses an edge of the range', () => {
+  // SOL-only on DLMM Pro and DLMM: only a falling price puts the range above it.
+  assert.equal(priceMovedAway(pct(-74, -0.2), afterMove(pct(-74, -0.2), -0.003)), true);
+  assert.equal(priceMovedAway(pct(-74, 0), afterMove(pct(-74, 0), -0.003)), true);
+  assert.equal(priceMovedAway(pct(-74, 0), afterMove(pct(-74, 0), 0.003)), false);
+  // Token-only: only a rising one does.
+  assert.equal(priceMovedAway(pct(0, 100), afterMove(pct(0, 100), 0.003)), true);
+  assert.equal(priceMovedAway(pct(0, 100), afterMove(pct(0, 100), -0.003)), false);
+  // A narrow ratio range the price has left.
+  assert.equal(priceMovedAway(pct(-0.5, 0.2), afterMove(pct(-0.5, 0.2), 0.003)), true);
+});
+
+test('ignores the small ticks a live price makes all the time', () => {
+  assert.equal(priceMovedAway(pct(-74, 0), pct(-74, 0.02)), false);
+  assert.equal(priceMovedAway(pct(-74, 0), afterMove(pct(-74, 0), -0.0008)), false);
+});
+
+test('putting an edge back aims inside its bin, because the panel rounds down', () => {
+  assert.equal(insideBinPct(0, 100).toFixed(2), '0.25');
+  assert.equal(insideBinPct(-10, 100).toFixed(2), '-9.78');
+  // With no known step there is nothing better to aim for.
+  assert.equal(insideBinPct(-10, null), -10);
+});
+
+test('a one-bin move on a 1% pool counts, whichever way the price went', () => {
+  const ready = { minPct: -74.16, maxPct: 0 };
+  assert.ok(priceMovedAway(ready, { minPct: -73.9, maxPct: 1 }));
+  assert.ok(priceMovedAway(ready, { minPct: -74.42, maxPct: -0.99 }));
+});
+
+test('knows when typing a percentage would leave the edge where it is', () => {
+  const classic: PriceGrid = { kind: 'dlmm', stepBps: 100 };
+  assert.ok(staysOnStep(classic, -74.16, -74));
+  // Classic DLMM rounds down, so an edge above the target has to move.
+  assert.ok(!staysOnStep(classic, -73.9, -74));
+  assert.ok(!staysOnStep(classic, -74.42, -74));
+  // DLMM Pro rounds to the nearest tick, from either side.
+  const pro: PriceGrid = { kind: 'dlmm-pro', stepBps: 100 };
+  assert.ok(staysOnStep(pro, -73.9, -74));
+  assert.ok(staysOnStep(pro, -74.1, -74));
+  assert.ok(!staysOnStep(pro, -74.2, -74));
+  assert.ok(!staysOnStep({ kind: 'dlmm', stepBps: null }, -74, -74));
 });

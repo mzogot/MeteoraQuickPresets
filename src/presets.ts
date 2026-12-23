@@ -320,6 +320,40 @@ export function firstStepPct({ kind, stepBps }: PriceGrid, side: 'above' | 'belo
   return side === 'above' ? half : -half;
 }
 
+/** A price range as the panel shows it, relative to the live price. */
+export interface PctRange {
+  minPct: number;
+  maxPct: number;
+}
+
+// Both percentages are rounded to two decimals, so Min can be off by a little either way.
+const SAME_RANGE_TOLERANCE_PCT = 0.02;
+
+/**
+ * How far the price has moved since the range read `then`, as a fraction. The
+ * panel's percentages follow the live price, so a move shifts both by the same
+ * factor. Null when they don't agree, because then the range itself was changed.
+ */
+export function priceMoveSince(then: PctRange, now: PctRange): number | null {
+  // Max is the more precise of the two, being the larger price.
+  const move = (1 + then.maxPct / 100) / (1 + now.maxPct / 100) - 1;
+  const expectedMin = ((1 + then.minPct / 100) / (1 + move) - 1) * 100;
+  return Math.abs(now.minPct - expectedMin) <= SAME_RANGE_TOLERANCE_PCT ? move : null;
+}
+
+// Just under 1%, because rounding can turn a one-bin move on a 1% pool into 0.9999%.
+const PRICE_MOVED = 0.0099;
+// A live price ticks up and down all the time, so crossing an edge by less doesn't count.
+const PRICE_CROSSED = 0.001;
+
+/** True when the price has moved enough since `then` that the preset should run again. */
+export function priceMovedAway(then: PctRange, now: PctRange): boolean {
+  const move = Math.abs(priceMoveSince(then, now) ?? 0);
+  // Crossing an edge changes which tokens the range needs.
+  const crossed = then.minPct < 0 !== now.minPct < 0 || then.maxPct > 0 !== now.maxPct > 0;
+  return move >= PRICE_MOVED || (crossed && move >= PRICE_CROSSED);
+}
+
 /** Parses Meteora's formatted field text, such as "-74.92%" or "1,250.5". */
 export function parseNumber(text: string): number {
   const cleaned = text.replace(/[%,\s]/g, '');
@@ -372,6 +406,25 @@ export function deriveBinStepBps(
 /** Width of one bin or tick step, in percentage points, at the given price offset. */
 export function oneStepPct(atPct: number, stepBps: number): number {
   return (1 + atPct / 100) * (stepBps / 100);
+}
+
+/**
+ * True when typing `target` would leave an edge shown at `shown` on the bin or tick it is on.
+ * Meteora then keeps showing the typed number instead of the real one, so it's better not typed.
+ */
+export function staysOnStep({ kind, stepBps }: PriceGrid, shown: number, target: number): boolean {
+  if (stepBps === null) return false;
+  const typed = typedPct(target);
+  if (kind === 'dlmm') return shown <= typed && typed < shown + oneStepPct(shown, stepBps);
+  return Math.abs(shown - typed) <= oneStepPct(typed, stepBps / 2);
+}
+
+/**
+ * What to type to land on the bin whose edge the panel shows as `pct`. Classic DLMM rounds
+ * down to a bin, so typing the shown value itself can land one bin too low.
+ */
+export function insideBinPct(pct: number, stepBps: number | null): number {
+  return stepBps === null ? pct : maxPctForBins(pct, 1, stepBps);
 }
 
 /**

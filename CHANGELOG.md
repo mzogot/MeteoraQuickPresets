@@ -2,6 +2,17 @@
 
 Notable changes to Meteora Quick Presets. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-23
+
+### Added
+
+- The bar now warns you when the price moves after a preset is filled. Ready is replaced by "The price has moved since this was filled. Run the preset again." once the price moves about 1%, or sooner if it crosses an edge of your range.
+
+### Fixed
+
+- Running a SOL preset again after the price moved now moves Max back to the price. Before, only Min moved and Max stayed at the old price, except on DLMM Pro with Auto-Fill off. A Max you set yourself is left alone.
+- Running the same preset twice in a row keeps showing the real range, such as -74.16%. Before, the second run could show the -74% that was typed in.
+
 ## [0.6.1] - 2026-12-23
 
 ### Fixed
