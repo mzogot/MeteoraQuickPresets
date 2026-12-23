@@ -188,8 +188,12 @@ export interface PanelState {
 // Wide enough for a balance Meteora shortens, such as "4.94M".
 const AMOUNT_TOLERANCE = 0.01;
 
-/** False for NaN, so an empty or unreadable field never counts as a match. */
+/**
+ * False for an empty or unreadable field, and when there is nothing real to expect,
+ * such as a share of a zero balance or an amount worked out from a zero price.
+ */
 export function amountMatches(actual: number, expected: number): boolean {
+  if (!Number.isFinite(expected) || expected <= 0) return false;
   return Math.abs(actual - expected) <= expected * AMOUNT_TOLERANCE;
 }
 
@@ -226,6 +230,9 @@ export function findMismatch(preset: Preset, state: PanelState): string | null {
       return 'The SOL amount is filled, so this is not single-sided token. Check Auto-Fill.';
     }
   } else if (preset.side === 'ratio') {
+    if (!(state.tokenBalance > 0) || exceedsBalance(state.tokenAmount, state.tokenBalance)) {
+      return "Your token balance no longer covers this, or can't be read.";
+    }
     const expected = ratioAmounts(preset.totalSol, preset.solPct, state.poolPrice ?? Number.NaN);
     if (state.sol !== expected.sol) {
       return `The SOL amount no longer matches ${expected.sol}.`;
@@ -245,6 +252,10 @@ export function findMismatch(preset: Preset, state: PanelState): string | null {
   // The toggle is read from a CSS class. A filled amount catches it being misread.
   if ((preset.side ?? 'sol') === 'sol' && !preset.autoFill && state.tokenAmount > 0) {
     return 'The token amount is filled, so this is not single-sided SOL. Check Auto-Fill.';
+  }
+  // Meteora locks Auto-Fill or turns it off when the range holds only SOL. This catches it if not.
+  if (preset.autoFill && !(state.tokenAmount > 0)) {
+    return 'The token amount is empty, so this may be only SOL. Check Auto-Fill and the price range.';
   }
   return null;
 }

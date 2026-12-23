@@ -2,6 +2,16 @@
 
 Notable changes to Meteora Quick Presets. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - 2026-12-23
+
+### Fixed
+
+- Changing a preset's range type now clears the old number. Before, a Token preset with 69 bins became +69% if you switched it to Max % and saved.
+- A SOL preset with Auto-Fill on now checks that the token amount is filled in before it says Ready.
+- Token and Ratio presets no longer say Ready if the token balance reads zero at the end. Ratio presets also stop if the balance no longer covers the deposit or the pool price reads zero.
+- If Meteora doesn't show a preset's strategy, the preset stops before it changes anything in the panel.
+- The README and security policy said the extension never reads balances. It reads the ones Meteora shows on the page, to work out and check amounts. They are never saved or sent.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added

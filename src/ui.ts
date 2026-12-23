@@ -138,7 +138,7 @@ export class PresetBar {
       if (this.editingId) this.handlers.onDelete(this.editingId);
       this.closeEditor();
     });
-    this.modeField.addEventListener('change', () => this.syncModeLabel());
+    this.modeField.addEventListener('change', () => this.switchMode());
     this.get('.s-sol').addEventListener('click', () => this.switchSide('sol'));
     this.get('.s-token').addEventListener('click', () => this.switchSide('token'));
     this.get('.s-ratio').addEventListener('click', () => this.switchSide('ratio'));
@@ -275,6 +275,14 @@ export class PresetBar {
     this.maxField.value = '';
     this.showEditorError('');
     this.setSide(side);
+  }
+
+  /** A bin count means something different as a percentage, so 69 bins must not become +69%. */
+  private switchMode(): void {
+    this.valueField.value = '';
+    this.maxField.value = '';
+    this.showEditorError('');
+    this.syncModeLabel();
   }
 
   private setSide(side: Side): void {

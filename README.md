@@ -114,7 +114,7 @@ The bar reads Meteora's page directly, so a Meteora redesign can break it. When 
 | **Permissions** | `storage`, to save your presets in your browser. |
 | **Runs on** | Meteora's app only: `app.meteora.ag`, `www.meteora.ag`, `meteora.ag` and `edge.meteora.ag`. |
 | **Sends data** | One request to Meteora's own pool API (`dlmm.datapi.meteora.ag`, or `dlmm-pro.datapi.meteora.ag` on DLMM Pro) when you run a preset, to confirm the pool holds real SOL and, on DLMM Pro, to read its tick spacing. It sends the pool's address and nothing about you, your wallet or your presets. There are no analytics or accounts. |
-| **Wallet access** | None. It never reads your keys or balances and never signs anything. |
+| **Wallet access** | None. It never reads your keys and never signs anything. It reads the balances Meteora shows on the page, to work out and check amounts, and never saves or sends them. |
 | **Stored data** | Your presets, in Chrome's local extension storage. Removing the extension deletes them. |
 
 ## Security

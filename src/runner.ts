@@ -171,6 +171,7 @@ export async function applyPreset(
   if (!loaded) throw new PresetError('The price range has not loaded yet.');
   checkPool(panel());
   const pool = await confirmRealSol(signal);
+  requireStrategyButton(preset, panel());
   if (preset.side === 'token') checkTokenBalance(panel());
   const ratioDeposit = preset.side === 'ratio' ? planRatioDeposit(preset, panel()) : null;
 
@@ -247,6 +248,8 @@ async function setTokenAmount(
     await typeAndCommit(tokenY.input, '', signal);
   }
 
+  // Again, because a balance that has dropped to zero since would have 0 typed in.
+  checkTokenBalance(panel());
   const balance = readTokenBalance(panel());
   const tokenInput = () => panel().tokenX.input;
   const applied = () =>
@@ -324,15 +327,19 @@ async function setRatioAmounts(
   await settle();
 }
 
+function requireStrategyButton(preset: Preset, current: Panel): HTMLButtonElement {
+  const button = findStrategyButton(current, preset.strategy);
+  if (!button) throw new PresetError(`Couldn't find the ${preset.strategy} button.`);
+  return button;
+}
+
 async function setStrategy(
   preset: Preset,
   panel: () => Panel,
   signal: AbortSignal,
 ): Promise<void> {
   if (isStrategySelected(panel(), preset.strategy)) return;
-  const button = findStrategyButton(panel(), preset.strategy);
-  if (!button) throw new PresetError(`Couldn't find the ${preset.strategy} button.`);
-  button.click();
+  requireStrategyButton(preset, panel()).click();
   const selected = await waitFor(
     () => isStrategySelected(panel(), preset.strategy),
     STATE_TIMEOUT_MS,

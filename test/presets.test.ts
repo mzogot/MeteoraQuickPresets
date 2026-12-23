@@ -95,6 +95,40 @@ test('says why a preset cannot run on a kind of pool', () => {
   assert.match(unsupportedReason(bins, 'dlmm-pro')!, /bins/);
 });
 
+test('an Auto-Fill preset needs the token side filled too', () => {
+  const both: Preset = { ...preset, autoFill: true };
+  const state = { sol: 2, strategySelected: true, autoFillOn: true, tokenAmount: 1234, tokenBalance: 0 };
+  assert.equal(findMismatch(both, state), null);
+  assert.match(findMismatch(both, { ...state, tokenAmount: Number.NaN })!, /token amount is empty/);
+  assert.match(findMismatch(both, { ...state, tokenAmount: 0 })!, /token amount is empty/);
+});
+
+test('a price or balance that reads zero never passes the final check', () => {
+  const token: Preset = {
+    id: 't', side: 'token', tokenPct: 100, strategy: 'Wave', autoFill: false,
+    range: { mode: 'maxPercent', maxPct: 50 },
+  };
+  const ratio: Preset = {
+    id: 'r', side: 'ratio', totalSol: 1, solPct: 50, strategy: 'Wave', autoFill: false,
+    range: { mode: 'minMax', minPct: -50, maxPct: 50 },
+  };
+  const state = { strategySelected: true, autoFillOn: false };
+  assert.notEqual(
+    findMismatch(token, { ...state, sol: Number.NaN, tokenAmount: 0, tokenBalance: 0 }),
+    null,
+  );
+  assert.notEqual(
+    findMismatch(ratio, { ...state, sol: 0.5, tokenAmount: 5, tokenBalance: 10, poolPrice: 0 }),
+    null,
+  );
+  const filled = { ...state, sol: 0.5, tokenAmount: 5, tokenBalance: 10, poolPrice: 0.1 };
+  assert.equal(findMismatch(ratio, filled), null);
+  for (const tokenBalance of [0, 1, Number.NaN]) {
+    assert.match(findMismatch(ratio, { ...filled, tokenBalance })!, /balance/);
+  }
+  assert.equal(findMismatch(ratio, { ...filled, tokenBalance: 4.97 }), null);
+});
+
 const POOL = '5D6YvjigZaStjPhvehtXj7Xx8DNRGtJAuwgMv1br8k7M';
 const SOL = 'So11111111111111111111111111111111111111112';
 
