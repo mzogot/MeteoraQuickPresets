@@ -2,6 +2,22 @@
 
 Notable changes to Meteora Quick Presets. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-23
+
+### Added
+
+- Quick Presets now works on DLMM Pro pools. SOL, Token and Ratio presets with a % range fill the panel the same way as on DLMM, and all your saved presets carry over.
+- DLMM Pro uses ticks instead of bins, so Meteora moves a range to the nearest tick the pool allows. On a pool with a tick spacing of 128, for example, -74% can become -73.9%. The Ready message shows the range you actually get.
+
+### Changed
+
+- Presets that count total bins only run on DLMM, because DLMM Pro pools have no bins. They are dimmed on DLMM Pro, and clicking one tells you to use a % range instead.
+- On a DLMM Pro pool, the real-SOL check asks Meteora's DLMM Pro API (`dlmm-pro.datapi.meteora.ag`), and also reads the pool's tick spacing. It still sends only the pool's address.
+
+### Fixed
+
+- The panel no longer scrolls down while a preset fills it, so the Ready message stays in view.
+
 ## [0.4.3] - 2026-12-15
 
 ### Fixed

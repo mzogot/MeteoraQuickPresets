@@ -6,7 +6,9 @@ import {
   presetDetails,
   presetLabel,
   ratioLabel,
+  usesBins,
   validatePreset,
+  type PoolKind,
   type Preset,
   type Side,
   type Strategy,
@@ -34,6 +36,7 @@ const CSS = `
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; background: #262633; border: 1px solid #383848; border-radius: 8px; overflow: hidden; }
   .chip:hover { border-color: #f5a24b; }
+  .chip.unsupported .apply { opacity: .5; }
   .apply { padding: 7px 8px; text-align: left; overflow-wrap: anywhere; }
   .edit { padding: 7px 8px; color: #a3a3b5; border-left: 1px solid #383848; }
   .empty { margin: 0; color: #a3a3b5; }
@@ -92,7 +95,7 @@ const TEMPLATE = `
       <label>Range type
         <select class="f-mode">
           <option value="percent">Min %</option>
-          <option value="bins">Total bins</option>
+          <option value="bins">Total bins (not on DLMM Pro)</option>
         </select>
       </label>
       <label><span class="f-value-label">Min %</span><input class="f-value" inputmode="decimal" autocomplete="off"></label>
@@ -113,6 +116,7 @@ export class PresetBar {
   private readonly root = this.host.attachShadow({ mode: 'closed' });
   private presets: Preset[] = [];
   private busy = false;
+  private poolKind: PoolKind = 'dlmm';
   private editingId: string | null = null;
   private side: Side = 'sol';
 
@@ -175,6 +179,13 @@ export class PresetBar {
     this.renderChips();
   }
 
+  /** Presets that count bins are dimmed on DLMM Pro. Clicking one still explains why. */
+  setPoolKind(kind: PoolKind): void {
+    if (kind === this.poolKind) return;
+    this.poolKind = kind;
+    this.renderChips();
+  }
+
   setStatus(message: string, kind: StatusKind): void {
     const status = this.get('.status');
     status.textContent = message;
@@ -194,11 +205,14 @@ export class PresetBar {
     }
     for (const preset of this.presets) {
       const label = presetLabel(preset);
+      const unsupported = this.poolKind === 'dlmm-pro' && usesBins(preset);
       const apply = document.createElement('button');
       apply.type = 'button';
       apply.className = 'apply';
       apply.textContent = label;
-      apply.title = presetDetails(preset);
+      apply.title = unsupported
+        ? `${presetDetails(preset)} (not on DLMM Pro, which has no bins)`
+        : presetDetails(preset);
       apply.disabled = this.busy;
       apply.addEventListener('click', () => this.handlers.onApply(preset));
 
@@ -211,7 +225,7 @@ export class PresetBar {
       edit.addEventListener('click', () => this.openEditor(preset));
 
       const chip = document.createElement('div');
-      chip.className = 'chip';
+      chip.className = unsupported ? 'chip unsupported' : 'chip';
       chip.append(apply, edit);
       chips.append(chip);
     }

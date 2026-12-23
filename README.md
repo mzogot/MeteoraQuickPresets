@@ -4,7 +4,7 @@
 
 # Meteora Quick Presets
 
-**One-click presets for Meteora's DLMM Create Position panel.** Pick a preset and the amount, strategy and price range are filled in for you, on the SOL side, the token side or both at a ratio you choose. You still review and confirm every position yourself.
+**One-click presets for Meteora's DLMM and DLMM Pro Create Position panels.** Pick a preset and the amount, strategy and price range are filled in for you, on the SOL side, the token side or both at a ratio you choose. You still review and confirm every position yourself.
 
 [![Latest release](https://img.shields.io/github/v/release/mzogot/MeteoraQuickPresets?label=release&color=f5a24b)](https://github.com/mzogot/MeteoraQuickPresets/releases/latest)
 ![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-black?logo=googlechrome&logoColor=white)
@@ -50,6 +50,8 @@ Each preset stores:
 
 A Ratio preset splits by value at the current pool price, so 1 SOL at 80/20 deposits 0.8 SOL plus 0.2 SOL worth of the token. Your wallet needs both. Meteora's position rent is on top of the total.
 
+On DLMM Pro, presets with a % range work the same way. Those pools have ticks instead of bins, so Meteora moves the range to the nearest tick the pool allows: -74% might become -73.9%. Presets that count total bins only run on DLMM and are dimmed on DLMM Pro.
+
 The bar shows each step as it runs and tells you what stopped it if something goes wrong. If you click or type in the panel, or the page changes, a running preset stops straight away. Presets stay in sync across open Meteora tabs.
 
 ## Install
@@ -86,7 +88,7 @@ The bar reads Meteora's page directly, so a Meteora redesign can break it. When 
 | --- | --- |
 | **Permissions** | `storage`, to save your presets in your browser. |
 | **Runs on** | Meteora's app only: `app.meteora.ag`, `www.meteora.ag`, `meteora.ag` and `edge.meteora.ag`. |
-| **Sends data** | One request to Meteora's own pool API (`dlmm.datapi.meteora.ag`) when you run a preset, to confirm the pool holds real SOL. It sends the pool's address and nothing about you, your wallet or your presets. There are no analytics or accounts. |
+| **Sends data** | One request to Meteora's own pool API (`dlmm.datapi.meteora.ag`, or `dlmm-pro.datapi.meteora.ag` on DLMM Pro) when you run a preset, to confirm the pool holds real SOL and, on DLMM Pro, to read its tick spacing. It sends the pool's address and nothing about you, your wallet or your presets. There are no analytics or accounts. |
 | **Wallet access** | None. It never reads your keys or balances and never signs anything. |
 | **Stored data** | Your presets, in Chrome's local extension storage. Removing the extension deletes them. |
 

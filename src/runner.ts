@@ -1,5 +1,6 @@
 import {
   PresetError,
+  findStrategyButton,
   isAutoFillOn,
   isStrategySelected,
   readPanel,
@@ -10,23 +11,31 @@ import {
   type TokenField,
 } from './dom';
 import { typeAndCommit, waitFor, waitForQuiet } from './input';
-import { confirmRealSol } from './pool';
+import { confirmRealSol, type PoolInfo } from './pool';
 import {
   MIN_PCT_LIMIT,
   amountMatches,
   deriveBinStepBps,
+  endsAtPrice,
   exceedsBalance,
   findMismatch,
+  firstStepPct,
   maxPctForBins,
   minPctForBins,
-  oneBinPct,
+  oneStepPct,
   parseBalance,
   parseNumber,
+  poolFromPath,
   ratioAmounts,
   ratioLabel,
+  rangeTolerancePct,
   ratioRangeForBins,
+  startsAtPrice,
   tokenAmountFor,
+  typedPct,
+  usesBins,
   type Preset,
+  type PriceGrid,
   type RatioAmounts,
   type RatioPreset,
   type SolPreset,
@@ -38,8 +47,6 @@ const QUIET_MS = 400;
 const QUIET_TIMEOUT_MS = 3000;
 const STATE_TIMEOUT_MS = 2000;
 const LOAD_TIMEOUT_MS = 5000;
-const UNKNOWN_BIN_TOLERANCE_PCT = 2;
-const ROUNDING_TOLERANCE_PCT = 0.02;
 const MAX_RANGE_ATTEMPTS = 2;
 const PARTIAL_FILL_NOTE = 'The panel may be only partly filled, so check it before creating.';
 
@@ -47,7 +54,22 @@ const rangeNotReady = (range: RangeSnapshot) =>
   !Number.isFinite(range.minPct) || !Number.isFinite(range.maxPct);
 
 const describeRange = (now: RangeSnapshot) =>
-  `${now.minPct}% to ${now.maxPct}%, ${now.bins ?? '?'} bins`;
+  `${now.minPct}% to ${now.maxPct}%${now.bins === null ? '' : `, ${now.bins} bins`}`;
+
+/** The price step is known on DLMM Pro, and worked out from the panel on classic DLMM. */
+const gridOf = ({ kind, tickStepBps }: PoolInfo, start: RangeSnapshot): PriceGrid => ({
+  kind,
+  stepBps: tickStepBps ?? deriveBinStepBps(start.minPct, start.maxPct, start.bins),
+});
+
+/** Reads the final range, refusing one that is unreadable or, on DLMM Pro, empty. */
+function readFinalRange(range: () => RangeSnapshot, { kind }: PriceGrid): RangeSnapshot {
+  const now = range();
+  if (rangeNotReady(now) || (kind === 'dlmm-pro' && now.minPct >= now.maxPct)) {
+    throw new PresetError(`The price range isn't usable: ${describeRange(now)}.`);
+  }
+  return now;
+}
 
 const readBalance = (field: TokenField) => parseBalance(field.balanceButton?.innerText ?? '');
 
@@ -140,11 +162,17 @@ export async function applyPreset(
     return waitForQuiet(read, QUIET_MS, QUIET_TIMEOUT_MS, signal);
   };
 
+  if (usesBins(preset) && poolFromPath(location.pathname)?.kind === 'dlmm-pro') {
+    throw new PresetError(
+      'This preset counts bins, and DLMM Pro pools have none. Edit it to use a % range instead.',
+    );
+  }
+
   onStep('Checking the panel…');
   const loaded = await waitFor(() => !rangeNotReady(range()), LOAD_TIMEOUT_MS, signal);
   if (!loaded) throw new PresetError('The price range has not loaded yet.');
   checkPool(panel());
-  await confirmRealSol(signal);
+  const pool = await confirmRealSol(signal);
   if (preset.side === 'token') checkTokenBalance(panel());
   const ratioDeposit = preset.side === 'ratio' ? planRatioDeposit(preset, panel()) : null;
 
@@ -161,10 +189,10 @@ export async function applyPreset(
     onStep('Setting the price range…');
     const summary =
       preset.side === 'token'
-        ? await setTokenRange(preset, panel, range, settle, signal)
+        ? await setTokenRange(preset, pool, panel, range, settle, signal)
         : preset.side === 'ratio'
-          ? await setRatioRange(preset, panel, range, settle, signal)
-          : await setRange(preset, panel, range, settle, signal);
+          ? await setRatioRange(preset, pool, panel, range, settle, signal)
+          : await setRange(preset, pool, panel, range, settle, signal);
     verifyPanel(preset, panel());
     return summary;
   } catch (error) {
@@ -304,7 +332,7 @@ async function setStrategy(
   signal: AbortSignal,
 ): Promise<void> {
   if (isStrategySelected(panel(), preset.strategy)) return;
-  const button = panel().strategyButtons.get(preset.strategy);
+  const button = findStrategyButton(panel(), preset.strategy);
   if (!button) throw new PresetError(`Couldn't find the ${preset.strategy} button.`);
   button.click();
   const selected = await waitFor(
@@ -318,34 +346,33 @@ async function setStrategy(
 /** Token-only liquidity sits above the price, so Min stays at it and Max is what varies. */
 async function setTokenRange(
   preset: TokenPreset,
+  pool: PoolInfo,
   panel: () => Panel,
   range: () => RangeSnapshot,
   settle: () => Promise<void>,
   signal: AbortSignal,
 ): Promise<string> {
   const start = range();
-  const binStep = deriveBinStepBps(start.minPct, start.maxPct, start.bins);
+  const grid = gridOf(pool, start);
+  const step = grid.stepBps;
   const spec = preset.range;
-  if (spec.mode === 'bins' && binStep === null) {
+  if (spec.mode === 'bins' && step === null) {
     throw new PresetError("Couldn't work out this pool's bin step from the panel.");
   }
 
-  const toleranceAt = (pct: number) =>
-    binStep === null ? UNKNOWN_BIN_TOLERANCE_PCT : oneBinPct(pct, binStep) + ROUNDING_TOLERANCE_PCT;
-
-  let target = spec.mode === 'bins' ? maxPctForBins(0, spec.bins, binStep!) : spec.maxPct;
+  let target = spec.mode === 'bins' ? maxPctForBins(0, spec.bins, step!) : spec.maxPct;
 
   for (let attempt = 1; ; attempt++) {
     // Max goes first: on a SOL-side range Max is about 0, so Min can't move up to it yet.
     await typeAndCommit(panel().maxInput, target.toFixed(2), signal);
     await settle();
-    if (Math.abs(range().minPct) > toleranceAt(0)) {
-      await typeAndCommit(panel().minInput, '0', signal);
+    if (!startsAtPrice(grid, range().minPct)) {
+      await typeAndCommit(panel().minInput, firstStepPct(grid, 'above').toFixed(2), signal);
       await settle();
     }
 
-    const now = range();
-    if (Math.abs(now.minPct) > toleranceAt(0)) {
+    const now = readFinalRange(range, grid);
+    if (!startsAtPrice(grid, now.minPct)) {
       throw new PresetError(`Min should be at the current price but got ${describeRange(now)}.`);
     }
     if (spec.mode === 'bins') {
@@ -353,11 +380,11 @@ async function setTokenRange(
       if (attempt >= MAX_RANGE_ATTEMPTS || now.bins === null) {
         throw new PresetError(`Wanted ${spec.bins} bins but got ${describeRange(now)}.`);
       }
-      target -= (now.bins - spec.bins) * oneBinPct(target, binStep!);
+      target -= (now.bins - spec.bins) * oneStepPct(target, step!);
       continue;
     }
 
-    if (Math.abs(now.maxPct - target) <= toleranceAt(target)) {
+    if (Math.abs(now.maxPct - typedPct(target)) <= rangeTolerancePct(grid, target)) {
       return `Ready: ${describeRange(now)}. Review, then create.`;
     }
     if (attempt >= MAX_RANGE_ATTEMPTS) {
@@ -369,20 +396,20 @@ async function setTokenRange(
 /** Runs after both amounts, because entering them makes Meteora reset the range. */
 async function setRatioRange(
   preset: RatioPreset,
+  pool: PoolInfo,
   panel: () => Panel,
   range: () => RangeSnapshot,
   settle: () => Promise<void>,
   signal: AbortSignal,
 ): Promise<string> {
   const start = range();
-  const binStep = deriveBinStepBps(start.minPct, start.maxPct, start.bins);
+  const grid = gridOf(pool, start);
+  const step = grid.stepBps;
   const spec = preset.range;
-  if (spec.mode === 'bins' && binStep === null) {
+  if (spec.mode === 'bins' && step === null) {
     throw new PresetError("Couldn't work out this pool's bin step from the panel.");
   }
 
-  const toleranceAt = (pct: number) =>
-    binStep === null ? UNKNOWN_BIN_TOLERANCE_PCT : oneBinPct(pct, binStep) + ROUNDING_TOLERANCE_PCT;
   const ready = (now: RangeSnapshot) => {
     const { tokenX, tokenY } = panel();
     const deposit = `${tokenY.input.value} SOL + ${tokenX.input.value} ${tokenX.symbol}`;
@@ -391,7 +418,7 @@ async function setRatioRange(
 
   let target =
     spec.mode === 'bins'
-      ? ratioRangeForBins(spec.bins, preset.solPct, binStep!)
+      ? ratioRangeForBins(spec.bins, preset.solPct, step!)
       : { minPct: spec.minPct, maxPct: spec.maxPct };
 
   for (let attempt = 1; ; attempt++) {
@@ -403,7 +430,7 @@ async function setRatioRange(
     await typeAndCommit(panel().maxInput, target.maxPct.toFixed(2), signal);
     await settle();
 
-    const now = range();
+    const now = readFinalRange(range, grid);
     if (spec.mode === 'bins') {
       if (now.bins === spec.bins && now.minPct < 0 && now.maxPct > 0) return ready(now);
       if (attempt >= MAX_RANGE_ATTEMPTS || now.bins === null) {
@@ -411,14 +438,17 @@ async function setRatioRange(
       }
       target = {
         ...target,
-        maxPct: target.maxPct - (now.bins - spec.bins) * oneBinPct(target.maxPct, binStep!),
+        maxPct: target.maxPct - (now.bins - spec.bins) * oneStepPct(target.maxPct, step!),
       };
       continue;
     }
 
+    // Rounding to a tick can carry a narrow side across the price, leaving one token out.
+    const holdsBoth = pool.kind === 'dlmm' || (now.minPct < 0 && now.maxPct > 0);
     if (
-      Math.abs(now.minPct - target.minPct) <= toleranceAt(target.minPct) &&
-      Math.abs(now.maxPct - target.maxPct) <= toleranceAt(target.maxPct)
+      holdsBoth &&
+      Math.abs(now.minPct - typedPct(target.minPct)) <= rangeTolerancePct(grid, target.minPct) &&
+      Math.abs(now.maxPct - typedPct(target.maxPct)) <= rangeTolerancePct(grid, target.maxPct)
     ) {
       return ready(now);
     }
@@ -432,21 +462,36 @@ async function setRatioRange(
 
 async function setRange(
   preset: SolPreset,
+  pool: PoolInfo,
   panel: () => Panel,
   range: () => RangeSnapshot,
   settle: () => Promise<void>,
   signal: AbortSignal,
 ): Promise<string> {
   const start = range();
-  const binStep = deriveBinStepBps(start.minPct, start.maxPct, start.bins);
-  if (preset.range.mode === 'bins' && binStep === null) {
+  const grid = gridOf(pool, start);
+  const step = grid.stepBps;
+  if (preset.range.mode === 'bins' && step === null) {
     throw new PresetError("Couldn't work out this pool's bin step from the panel.");
   }
 
   let target =
     preset.range.mode === 'percent'
       ? preset.range.minPct
-      : minPctForBins(start.maxPct, preset.range.bins, binStep!);
+      : minPctForBins(start.maxPct, preset.range.bins, step!);
+
+  // Meteora ends a new SOL-only range at the price, but leaves an old one where it was
+  // when the price has moved since. Classic DLMM's Max is the user's to change.
+  const maxIsStale = ({ maxPct }: RangeSnapshot) =>
+    pool.kind === 'dlmm-pro' && !preset.autoFill && !endsAtPrice(grid, maxPct);
+  const refreshMax = async () => {
+    if (!maxIsStale(range())) return;
+    await typeAndCommit(panel().maxInput, firstStepPct(grid, 'below').toFixed(2), signal);
+    await settle();
+  };
+
+  // Before Min, in case the price has climbed so far that Max is below where Min should go.
+  await refreshMax();
 
   for (let attempt = 1; ; attempt++) {
     const { maxPct } = range();
@@ -459,22 +504,22 @@ async function setRange(
 
     await typeAndCommit(panel().minInput, target.toFixed(2), signal);
     await settle();
+    await refreshMax();
 
-    const now = range();
+    const now = readFinalRange(range, grid);
+    if (maxIsStale(now)) {
+      throw new PresetError(`Max should be just below the current price but got ${describeRange(now)}.`);
+    }
     if (preset.range.mode === 'bins') {
       if (now.bins === preset.range.bins) return `Ready: ${describeRange(now)}. Review, then create.`;
       if (attempt >= MAX_RANGE_ATTEMPTS || now.bins === null) {
         throw new PresetError(`Wanted ${preset.range.bins} bins but got ${describeRange(now)}.`);
       }
-      target += (now.bins - preset.range.bins) * oneBinPct(target, binStep!);
+      target += (now.bins - preset.range.bins) * oneStepPct(target, step!);
       continue;
     }
 
-    const tolerance =
-      binStep === null
-        ? UNKNOWN_BIN_TOLERANCE_PCT
-        : oneBinPct(target, binStep) + ROUNDING_TOLERANCE_PCT;
-    if (Math.abs(now.minPct - target) <= tolerance) {
+    if (Math.abs(now.minPct - typedPct(target)) <= rangeTolerancePct(grid, target)) {
       return `Ready: ${describeRange(now)}. Review, then create.`;
     }
     if (attempt >= MAX_RANGE_ATTEMPTS) {

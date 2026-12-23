@@ -1,4 +1,4 @@
-import { parseNumber, parsePrice, type Strategy } from './presets';
+import { parseNumber, parsePrice, toSubscriptDigits, type Strategy } from './presets';
 
 /** A failure with a message written to be shown to the user. */
 export class PresetError extends Error {}
@@ -11,6 +11,11 @@ const tour = (name: string) => `[data-tour="${name}"]`;
  * because the visible text is split across elements and can be cut short.
  */
 const PAIR_LABEL = 'button > span[title*="/"]';
+
+// DLMM Pro's panel leaves the strategy and price range out of the tour, but labels its controls.
+const PRO_STRATEGY = 'button[aria-pressed]';
+const PRO_RESET_RANGE = 'button[aria-label^="Reset price range"]';
+const proPercentInput = (label: string) => `input[aria-label="${label} percentage"]`;
 
 export interface TokenField {
   symbol: string;
@@ -41,16 +46,18 @@ export interface RangeSnapshot {
 const isVisible = (element: Element) => element.getClientRects().length > 0;
 
 /**
- * The Create Position form. The add-liquidity form on existing positions is the
- * same component, but Meteora leaves its price range out of the tour.
+ * The Create Position form. The add-liquidity form on existing positions is built
+ * from the same parts. On classic DLMM it leaves the price range out of the tour,
+ * and on DLMM Pro its range is fixed, so it has no reset button.
  */
 export function findCreateForm(): HTMLFormElement | null {
-  for (const range of document.querySelectorAll(tour('price-range'))) {
-    if (!isVisible(range)) continue;
-    const form = range.closest('form');
-    if (form?.querySelector(tour('amount-input-x')) && form.querySelector(tour('strategy'))) {
-      return form;
-    }
+  for (const form of document.forms) {
+    if (!isVisible(form) || !form.querySelector(tour('amount-input-x'))) continue;
+    const range = form.querySelector(tour('price-range'));
+    const isClassic = range && isVisible(range) && form.querySelector(tour('strategy'));
+    const isPro =
+      form.querySelector(PRO_RESET_RANGE) && form.querySelector(proPercentInput('Min Price'));
+    if (isClassic || isPro) return form;
   }
   return null;
 }
@@ -110,6 +117,8 @@ function findSpan(within: Element, text: string): HTMLElement | undefined {
 }
 
 function findPriceInput(range: Element, label: string): HTMLInputElement {
+  const labelled = range.querySelector<HTMLInputElement>(proPercentInput(label));
+  if (labelled) return labelled;
   const heading = findSpan(range, label);
   return requireElement(
     heading && findNearby<HTMLInputElement>(heading, 'input', range),
@@ -123,12 +132,20 @@ export function readPanel(form: HTMLFormElement): Panel {
   }
 
   const strategyButtons = new Map<string, HTMLButtonElement>();
-  for (const button of form.querySelectorAll<HTMLButtonElement>(`${tour('strategy')} button`)) {
+  for (const button of form.querySelectorAll<HTMLButtonElement>(
+    `${tour('strategy')} button, ${PRO_STRATEGY}`,
+  )) {
     // innerText, because these buttons contain <style> tags that pollute textContent.
-    strategyButtons.set(button.innerText.trim(), button);
+    const name = button.innerText.trim();
+    // DLMM Pro lets people save strategies under any name, so one could pass for a built-in.
+    if (strategyButtons.has(name)) {
+      throw new PresetError(`Two strategies are named ${name}. Rename yours under Manage.`);
+    }
+    strategyButtons.set(name, button);
   }
 
-  const range = requireElement(form.querySelector(tour('price-range')), 'the price range');
+  // Without a marked price range, the form itself holds the same unique labels.
+  const range = form.querySelector(tour('price-range')) ?? form;
   // The button that flips the price is the only one in the range with a pair on it.
   const pair = range.querySelector(PAIR_LABEL);
   const autoFillLabel = requireElement(findSpan(form, 'Auto-Fill'), 'the Auto-Fill label');
@@ -148,24 +165,38 @@ export function readPanel(form: HTMLFormElement): Panel {
   };
 }
 
+/** An element's text, keeping a zero count that DLMM Pro draws as "0.0<sub>4</sub>353". */
+function readPriceText(node: Node): string {
+  if (node instanceof Text) return node.data;
+  if (node instanceof Element && node.tagName === 'SUB') {
+    return toSubscriptDigits(node.textContent ?? '');
+  }
+  return [...node.childNodes].map(readPriceText).join('');
+}
+
 /** The pool's live price. It sits outside the Create Position form. */
 export function readPoolPrice(): { value: number; pair: string } {
   // The price range has a pair button too, but with no price on it.
-  const pair = [...document.querySelectorAll(PAIR_LABEL)].find(
-    (label) => isVisible(label) && !label.closest(tour('price-range')),
+  const found = [...document.querySelectorAll(PAIR_LABEL)].find(
+    (label) => isVisible(label) && !label.closest('form'),
   );
-  const button = requireElement(pair?.closest('button'), 'the current pool price');
-  return {
-    value: parsePrice(button.querySelector('span')?.textContent ?? ''),
-    pair: button.querySelector('span[title]')?.getAttribute('title') ?? '',
-  };
+  const pair = requireElement(found, 'the current pool price');
+  const price = requireElement(pair.previousElementSibling, 'the current pool price');
+  return { value: parsePrice(readPriceText(price)), pair: pair.getAttribute('title') ?? '' };
 }
 
 export const isAutoFillOn = (panel: Panel) =>
   panel.autoFillToggle.classList.contains('bg-primary');
 
+/** DLMM Pro writes "Bid-Ask" where classic DLMM writes "Bid Ask". */
+export const findStrategyButton = (panel: Panel, strategy: Strategy) =>
+  panel.strategyButtons.get(strategy.replace(' ', '-')) ?? panel.strategyButtons.get(strategy);
+
 export function isStrategySelected(panel: Panel, strategy: Strategy): boolean {
-  const label = panel.strategyButtons.get(strategy)?.querySelector('span:last-child');
+  const button = findStrategyButton(panel, strategy);
+  const pressed = button?.getAttribute('aria-pressed');
+  if (pressed) return pressed === 'true';
+  const label = button?.querySelector('span:last-child');
   return label?.classList.contains('text-v2-text-primary') ?? false;
 }
 

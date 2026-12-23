@@ -53,6 +53,9 @@ export function presetLabel(preset: Preset): string {
   return preset.name || presetDetails(preset);
 }
 
+/** Bin counts only mean something on classic DLMM. */
+export const usesBins = (preset: Preset) => preset.range.mode === 'bins';
+
 export const ratioLabel = (solPct: number) => `${solPct}/${100 - solPct}`;
 
 export function presetDetails(preset: Preset): string {
@@ -120,12 +123,21 @@ export const SOL_MINT = 'So11111111111111111111111111111111111111112';
 
 const POOL_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
-/** The pool address from a pool page's path, such as `/dlmm/<address>`. */
-export function poolAddressFromPath(pathname: string): string | null {
+/** Classic DLMM pools are made of bins. DLMM Pro pools have ticks instead. */
+export type PoolKind = 'dlmm' | 'dlmm-pro';
+
+export interface PoolRef {
+  kind: PoolKind;
+  address: string;
+}
+
+/** The pool from a pool page's path, such as `/dlmm/<address>` or `/dlmm-pro/<address>`. */
+export function poolFromPath(pathname: string): PoolRef | null {
   const segments = pathname.split('/').filter(Boolean);
-  const at = segments.indexOf('dlmm');
-  const address = at < 0 ? undefined : segments[at + 1];
-  return address && POOL_ADDRESS.test(address) ? address : null;
+  const at = segments.findIndex((segment) => segment === 'dlmm' || segment === 'dlmm-pro');
+  const address = segments[at + 1];
+  if (at < 0 || !address || !POOL_ADDRESS.test(address)) return null;
+  return { kind: segments[at] as PoolKind, address };
 }
 
 /**
@@ -137,6 +149,19 @@ export function quoteMintFromPool(data: unknown, poolAddress: string): string | 
   if (pool?.address !== poolAddress) return null;
   const mint = pool.token_y?.address;
   return typeof mint === 'string' && mint ? mint : null;
+}
+
+/** A DLMM Pro pool's tick spacing from Meteora's pool API reply, or null if it isn't there. */
+export function tickSpacingFromPool(data: unknown, poolAddress: string): number | null {
+  const pool = data as { address?: unknown; pool_config?: { tick_spacing?: unknown } } | null;
+  if (pool?.address !== poolAddress) return null;
+  const spacing = pool.pool_config?.tick_spacing;
+  return typeof spacing === 'number' && Number.isInteger(spacing) && spacing > 0 ? spacing : null;
+}
+
+/** The price step between two usable ticks. One tick is 0.01%, and steps compound. */
+export function tickStepBps(tickSpacing: number): number {
+  return (Math.pow(1.0001, tickSpacing) - 1) * 10_000;
 }
 
 export interface PanelState {
@@ -213,6 +238,66 @@ export function findMismatch(preset: Preset, state: PanelState): string | null {
   return null;
 }
 
+/** How a pool divides up its prices. */
+export interface PriceGrid {
+  kind: PoolKind;
+  /** Width of one bin or tick step. Null when classic DLMM's panel doesn't reveal it. */
+  stepBps: number | null;
+}
+
+const UNKNOWN_STEP_TOLERANCE_PCT = 2;
+const ROUNDING_TOLERANCE_PCT = 0.02;
+// Half of the second decimal DLMM Pro shows. Near -100%, anything looser would let the
+// price be far off.
+const PRO_ROUNDING_TOLERANCE_PCT = 0.0051;
+// DLMM Pro's price moves between ticks, so a live percentage drifts a little after it's typed.
+const DRIFT_ALLOWANCE_BPS = 10;
+
+/** How far a percentage may land from the one asked for. */
+export function rangeTolerancePct({ kind, stepBps }: PriceGrid, atPct: number): number {
+  if (stepBps === null) return UNKNOWN_STEP_TOLERANCE_PCT;
+  if (kind === 'dlmm') return oneStepPct(atPct, stepBps) + ROUNDING_TOLERANCE_PCT;
+  // DLMM Pro rounds to the nearest tick, so it is never more than half a step off.
+  return oneStepPct(atPct, stepBps / 2 + DRIFT_ALLOWANCE_BPS) + PRO_ROUNDING_TOLERANCE_PCT;
+}
+
+/** One tick step from the price, in percent. Going down, a step covers a little less. */
+function stepFromPricePct(stepBps: number, side: 'above' | 'below'): number {
+  return side === 'above' ? stepBps / 100 : stepBps / 100 / (1 + stepBps / 10_000);
+}
+
+/** DLMM Pro marks anything above the price with a "+", so "+0.00%" is above it and "-0.00%" below. */
+const isBelowPrice = (pct: number) => pct < 0 || Object.is(pct, -0);
+
+/** The value the percentage fields end up with, since they hold two decimals. */
+export const typedPct = (pct: number) => Number(pct.toFixed(2));
+
+/** True when a token-only range starts at the price. On DLMM Pro it can't start below it. */
+export function startsAtPrice(grid: PriceGrid, minPct: number): boolean {
+  if (grid.kind === 'dlmm') return Math.abs(minPct) <= rangeTolerancePct(grid, 0);
+  return !isBelowPrice(minPct) && minPct <= stepFromPricePct(grid.stepBps!, 'above') + PRO_ROUNDING_TOLERANCE_PCT;
+}
+
+/** True when a SOL-only range on DLMM Pro ends at the price, without going above it. */
+export function endsAtPrice(grid: PriceGrid, maxPct: number): boolean {
+  const lowest = -(stepFromPricePct(grid.stepBps!, 'below') + PRO_ROUNDING_TOLERANCE_PCT);
+  return isBelowPrice(maxPct) && maxPct >= lowest;
+}
+
+/**
+ * What to type to land on the first usable tick above or below the price. DLMM
+ * Pro rounds to the nearest tick, so 0 could land on the wrong side, and then
+ * the range would need both tokens. Halfway to the next step never does.
+ * Classic DLMM has a bin at the price, so 0 is right there.
+ */
+export function firstStepPct({ kind, stepBps }: PriceGrid, side: 'above' | 'below'): number {
+  if (kind === 'dlmm') return 0;
+  // The fields hold two decimals. Rounding away from the price can skip a tick that all but
+  // touches it, but never lands on the wrong side.
+  const half = Math.ceil(stepFromPricePct(stepBps!, side) * 50) / 100;
+  return side === 'above' ? half : -half;
+}
+
 /** Parses Meteora's formatted field text, such as "-74.92%" or "1,250.5". */
 export function parseNumber(text: string): number {
   const cleaned = text.replace(/[%,\s]/g, '');
@@ -222,6 +307,10 @@ export function parseNumber(text: string): number {
 const BALANCE_SUFFIXES: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
 
 const SUBSCRIPT_DIGITS = '₀₁₂₃₄₅₆₇₈₉';
+
+/** "4" to "₄", for prices that mark the zero count with a <sub> element instead. */
+export const toSubscriptDigits = (text: string) =>
+  text.replace(/\d/g, (digit) => SUBSCRIPT_DIGITS[Number(digit)]!);
 
 /**
  * Parses Meteora's price text. Small prices shorten their leading zeros to a
@@ -258,9 +347,9 @@ export function deriveBinStepBps(
   return bps >= 1 ? bps : null;
 }
 
-/** Width of one bin, in percentage points, at the given price offset. */
-export function oneBinPct(atPct: number, binStepBps: number): number {
-  return (1 + atPct / 100) * (binStepBps / 100);
+/** Width of one bin or tick step, in percentage points, at the given price offset. */
+export function oneStepPct(atPct: number, stepBps: number): number {
+  return (1 + atPct / 100) * (stepBps / 100);
 }
 
 /**

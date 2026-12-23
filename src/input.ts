@@ -74,7 +74,8 @@ export async function typeAndCommit(
   text: string,
   signal: AbortSignal,
 ): Promise<void> {
-  input.focus();
+  // Without preventScroll, the panel jumps to each field and hides the bar's Ready message.
+  input.focus({ preventScroll: true });
   await sleep(SETTLE_MS, signal);
 
   input.select();
@@ -85,7 +86,7 @@ export async function typeAndCommit(
   await sleep(SETTLE_MS, signal);
 
   if (!showsText(input, text)) {
-    input.focus();
+    input.focus({ preventScroll: true });
     input.select();
     if (text === '') document.execCommand('delete');
     else document.execCommand('insertText', false, text);

@@ -19,8 +19,9 @@ Please report anything that makes it possible for the extension to:
 - Report a preset as ready when the panel holds a different amount, strategy, Auto-Fill setting or price range.
 
 The real-SOL check is the extension's only network request. When you run a preset, it asks Meteora's pool API
-(`https://dlmm.datapi.meteora.ag/pools/<pool address>`) for the mint address of the pool's second token, and
-refuses the pool unless that is SOL's mint. The request carries the pool address from the page you're on and
+(`https://dlmm.datapi.meteora.ag/pools/<pool address>`, or `https://dlmm-pro.datapi.meteora.ag/pools/<pool address>`
+on a DLMM Pro pool) for the mint address of the pool's second token, and refuses the pool unless that is SOL's
+mint. On DLMM Pro it also reads the pool's tick spacing from the same reply. The request carries the pool address from the page you're on and
 nothing else. If Meteora can't be reached, the preset doesn't run.
 
 ## Check your download

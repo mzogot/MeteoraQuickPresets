@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meteora Quick Presets",
-  "description": "One-click presets that fill Meteora's DLMM Create Position panel. Never submits a transaction.",
+  "description": "One-click presets that fill Meteora's DLMM and DLMM Pro Create Position panel. Never submits a transaction.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

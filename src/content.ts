@@ -1,5 +1,5 @@
 import { PresetError, findCreateForm } from './dom';
-import type { Preset } from './presets';
+import { poolFromPath, type Preset } from './presets';
 import { applyPreset } from './runner';
 import { loadPresets, onPresetsChanged, savePresets } from './storage';
 import { PresetBar } from './ui';
@@ -75,6 +75,7 @@ function sync(): void {
     bar.setStatus('', 'idle');
   }
 
+  bar.setPoolKind(poolFromPath(location.pathname)?.kind ?? 'dlmm');
   const form = findCreateForm();
   if (!form) {
     bar.host.remove();

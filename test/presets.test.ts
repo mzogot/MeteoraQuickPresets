@@ -2,23 +2,32 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   deriveBinStepBps,
+  endsAtPrice,
   exceedsBalance,
   findMismatch,
+  firstStepPct,
   maxPctForBins,
   minPctForBins,
   parseBalance,
   parseNumber,
   parsePrice,
-  poolAddressFromPath,
+  poolFromPath,
   presetDetails,
   presetLabel,
   quoteMintFromPool,
+  rangeTolerancePct,
   ratioAmounts,
   ratioRangeForBins,
   splitBins,
+  startsAtPrice,
+  tickSpacingFromPool,
+  tickStepBps,
+  toSubscriptDigits,
   tokenAmountFor,
+  usesBins,
   validatePreset,
   type Preset,
+  type PriceGrid,
   type RatioPreset,
   type TokenPreset,
 } from '../src/presets.ts';
@@ -72,18 +81,47 @@ test('a name replaces the label but not the details', () => {
 const POOL = '5D6YvjigZaStjPhvehtXj7Xx8DNRGtJAuwgMv1br8k7M';
 const SOL = 'So11111111111111111111111111111111111111112';
 
-test('reads the pool address from a pool page path', () => {
-  assert.equal(poolAddressFromPath(`/dlmm/${POOL}`), POOL);
-  assert.equal(poolAddressFromPath(`/dlmm/${POOL}/`), POOL);
-  assert.equal(poolAddressFromPath(`/en/dlmm/${POOL}/positions`), POOL);
+test('reads the pool and its kind from a pool page path', () => {
+  const address = '5Af3Ahe81W4L19VDuRUSkCDdPRsSrDQ1LdJBEjnPrJzz';
+  assert.deepEqual(poolFromPath(`/dlmm/${address}`), { kind: 'dlmm', address });
+  assert.deepEqual(poolFromPath(`/dlmm-pro/${address}`), { kind: 'dlmm-pro', address });
+  assert.deepEqual(poolFromPath(`/en/dlmm/${address}/positions`), { kind: 'dlmm', address });
+  assert.deepEqual(poolFromPath(`/en/dlmm-pro/${address}/`), { kind: 'dlmm-pro', address });
 });
 
-test('finds no pool address on other paths', () => {
-  assert.equal(poolAddressFromPath('/'), null);
-  assert.equal(poolAddressFromPath('/dlmm'), null);
-  assert.equal(poolAddressFromPath('/dlmm/create'), null);
-  assert.equal(poolAddressFromPath(`/portfolio/${POOL}`), null);
-  assert.equal(poolAddressFromPath(`/dlmm/${POOL}0`), null);
+test('finds no pool on other paths', () => {
+  const address = '5Af3Ahe81W4L19VDuRUSkCDdPRsSrDQ1LdJBEjnPrJzz';
+  for (const path of ['/', '/dlmm', '/dlmm-pro/', '/dlmm/create', `/portfolio/${address}`, `/dlmm/${address}0`]) {
+    assert.equal(poolFromPath(path), null, path);
+  }
+});
+
+test('reads tick spacing only from a reply for this pool', () => {
+  const reply = { address: 'pool', pool_config: { tick_spacing: 128 } };
+  assert.equal(tickSpacingFromPool(reply, 'pool'), 128);
+  assert.equal(tickSpacingFromPool(reply, 'other'), null);
+  for (const tick_spacing of [0, -1, 1.5, '128', undefined]) {
+    assert.equal(tickSpacingFromPool({ address: 'pool', pool_config: { tick_spacing } }, 'pool'), null);
+  }
+  assert.equal(tickSpacingFromPool({ address: 'pool' }, 'pool'), null);
+  assert.equal(tickSpacingFromPool(null, 'pool'), null);
+});
+
+test('turns tick spacing into a price step, matching the documented sizes', () => {
+  assert.equal(tickStepBps(1).toFixed(2), '1.00');
+  assert.equal(tickStepBps(100).toFixed(1), '100.5');
+  assert.equal(tickStepBps(256).toFixed(0), '259');
+});
+
+test('knows which presets count bins', () => {
+  assert.equal(usesBins(preset), false);
+  assert.equal(usesBins({ ...preset, range: { mode: 'bins', bins: 70 } }), true);
+});
+
+test('keeps the zero count of a DLMM Pro price, which is drawn as 0.0<sub>4</sub>353', () => {
+  assert.equal(toSubscriptDigits('4'), '₄');
+  assert.equal(parsePrice(`0.0${toSubscriptDigits('4')}353`), 0.0000353);
+  assert.equal(parsePrice(`0.0${toSubscriptDigits('12')}5`), 5e-13);
 });
 
 test("reads the second token's mint from Meteora's pool reply", () => {
@@ -288,4 +326,62 @@ test('validates presets', () => {
   assert.match(validatePreset({ ...preset, sol: Number.NaN })!, /SOL amount/);
   assert.match(validatePreset({ ...preset, range: { mode: 'percent', minPct: 5 } })!, /Min %/);
   assert.match(validatePreset({ ...preset, range: { mode: 'bins', bins: 1.5 } })!, /Total bins/);
+});
+
+const pro = (tickSpacing: number): PriceGrid => ({ kind: 'dlmm-pro', stepBps: tickStepBps(tickSpacing) });
+const classic: PriceGrid = { kind: 'dlmm', stepBps: 100 };
+
+test('accepts the nearest tick on DLMM Pro and refuses the next one', () => {
+  // Seen on a live pool with a tick spacing of 128: -74 lands on -73.90, and -74.23 is next to it.
+  assert.ok(Math.abs(-73.9 - -74) <= rangeTolerancePct(pro(128), -74));
+  assert.ok(Math.abs(-74.23 - -74) > rangeTolerancePct(pro(128), -74));
+  assert.ok(Math.abs(99.75 - 100) <= rangeTolerancePct(pro(128), 100));
+  // Seen on a live pool with a tick spacing of 256.
+  assert.ok(Math.abs(-73.77 - -74) <= rangeTolerancePct(pro(256), -74));
+  // Close to -100%, a small gap in percent is a large one in price.
+  assert.ok(Math.abs(-99.98 - -99.99) > rangeTolerancePct(pro(128), -99.99));
+});
+
+test('keeps the full-bin tolerance on classic DLMM', () => {
+  assert.equal(rangeTolerancePct(classic, 0), 1.02);
+  assert.equal(rangeTolerancePct({ kind: 'dlmm', stepBps: null }, -74), 2);
+});
+
+test('keeps one-sided ranges on their side of the price on DLMM Pro', () => {
+  assert.ok(endsAtPrice(pro(128), -1.2));
+  assert.ok(startsAtPrice(pro(128), 0.07));
+  for (const maxPct of [0.07, -19.5, Number.NaN]) assert.equal(endsAtPrice(pro(128), maxPct), false);
+  for (const minPct of [-0.5, 9.45, Number.NaN]) assert.equal(startsAtPrice(pro(128), minPct), false);
+  assert.ok(startsAtPrice(classic, -0.5));
+  // Both show as 0.00, so only the sign tells which side of the price they are on.
+  assert.equal(endsAtPrice(pro(128), parseNumber('+0.00%')), false);
+  assert.ok(endsAtPrice(pro(128), parseNumber('-0.00%')));
+  assert.ok(startsAtPrice(pro(128), parseNumber('+0.00%')));
+  assert.equal(startsAtPrice(pro(128), parseNumber('-0.00%')), false);
+  // A step down is 2.53% at a tick spacing of 256, although a step up is 2.59%.
+  assert.ok(endsAtPrice(pro(256), -1.51));
+  assert.equal(endsAtPrice(pro(256), -2.58), false);
+});
+
+test('aims at the first usable tick beyond the price, and never on the wrong side', () => {
+  assert.equal(firstStepPct(classic, 'above'), 0);
+  for (let spacing = 1; spacing <= 256; spacing++) {
+    const grid = pro(spacing);
+    const step = 1 + grid.stepBps! / 10_000;
+    for (let part = 0.05; part < 1; part += 0.05) {
+      // The pool price sits `part` of a step above the tick below it.
+      const ticks = [-3, -2, -1, 0, 1, 2, 3].map((i) => (Math.pow(step, i - part) - 1) * 100);
+      const nearest = (pct: number) =>
+        ticks.reduce((a, b) => (Math.abs(b - pct) < Math.abs(a - pct) ? b : a));
+      const above = nearest(Number(firstStepPct(grid, 'above').toFixed(2)));
+      const below = nearest(Number(firstStepPct(grid, 'below').toFixed(2)));
+      const where = `spacing ${spacing}, part ${part.toFixed(2)}`;
+      assert.ok(above > 0 && below < 0, `wrong side, ${where}`);
+      // Finer pools have ticks closer together than the two decimals can tell apart.
+      if (spacing >= 32) {
+        assert.equal(above, ticks[4], `above, ${where}`);
+        assert.equal(below, ticks[3], `below, ${where}`);
+      }
+    }
+  }
 });
