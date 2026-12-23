@@ -11,11 +11,11 @@
 ![No data collected](https://img.shields.io/badge/data%20collected-none-black)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[**⬇ Download**](https://github.com/mzogot/MeteoraQuickPresets/releases/latest) · [Install](#install) · [How to use it](#how-to-use-it) · [Privacy](#privacy-and-permissions) · [Security](#security) · [Changelog](CHANGELOG.md)
+[**⬇ Download**](https://github.com/mzogot/MeteoraQuickPresets/releases/latest) · [DLMM Pro](#dlmm-pro) · [Install](#install) · [How to use it](#how-to-use-it) · [Privacy](#privacy-and-permissions) · [Security](#security) · [Changelog](CHANGELOG.md)
 
 <br>
 
-<img src="docs/images/bar.png" width="620" alt="The Quick Presets bar with four preset buttons and a green message reading: Ready, -74.02% to 0%, 205 bins. Review, then create.">
+<a href="#dlmm-pro"><img src="docs/images/dlmm-pro-banner.jpg" width="860" alt="Quick Presets now supports DLMM Pro: Wave strategy, your presets carry over, you stay in control. An orange cartoon app icon presses a button beside Meteora's filled-in Create Position panel."></a>
 
 </div>
 
@@ -24,16 +24,19 @@
 
 ## Why
 
-Opening a DLMM position means setting the same few fields every time: amount, Auto-Fill, strategy, Min price. If you use the same setups across many pools, that is a lot of repeated typing, and each pool's bin step changes how many bins a given percentage covers.
+Opening a position on DLMM or DLMM Pro means setting the same few fields every time: amount, Auto-Fill, strategy, Min price. If you use the same setups across many pools, that is a lot of repeated typing, and each pool's bin step or tick spacing changes where a given percentage lands.
 
 - **One click per setup.** Save the positions you open most and apply them from a bar above the panel.
+- **DLMM and DLMM Pro.** One bar for both, and your saved % range presets carry over. See [what differs](#dlmm-pro).
 - **SOL, token or both.** Deposit a fixed SOL amount, a percentage of your token balance, or both tokens at a ratio such as 50/50 or 80/20.
-- **Range by percent or by bins.** Set a Min % (Max % on the token side, both on a ratio), or ask for a total bin count and the extension works out the price from the pool's bin step.
+- **Range by percent or by bins.** Set a Min % (Max % on the token side, both on a ratio), or, on DLMM, ask for a total bin count and the extension works out the price from the pool's bin step.
 - **It never submits.** The extension only fills in the form. Creating the position is still your click, and your wallet still asks you to sign.
-- **No wallet access and no data collection.** It has no code that talks to a wallet. Its one network request asks Meteora which tokens the pool holds.
+- **No wallet access and no data collection.** It has no code that talks to a wallet. Its one network request asks Meteora about the pool, and sends nothing about you.
 - **Free and open source** under the MIT license.
 
 ## Features
+
+<img src="docs/images/bar.png" width="620" alt="The Quick Presets bar on a DLMM pool with four preset buttons and a green message reading: Ready, -74.02% to 0%, 205 bins. Review, then create.">
 
 <img src="docs/images/editor.png" width="620" alt="The preset editor with the Ratio side selected, showing fields for name, total position in SOL, SOL share with 50/50, 60/40, 70/30 and 80/20 shortcuts, strategy, range type, Min %, Max %, and Save, Cancel and Delete buttons">
 
@@ -50,9 +53,31 @@ Each preset stores:
 
 A Ratio preset splits by value at the current pool price, so 1 SOL at 80/20 deposits 0.8 SOL plus 0.2 SOL worth of the token. Your wallet needs both. Meteora's position rent is on top of the total.
 
-On DLMM Pro, presets with a % range work the same way. Those pools have ticks instead of bins, so Meteora moves the range to the nearest tick the pool allows: -74% might become -73.9%. Presets that count total bins only run on DLMM and are dimmed on DLMM Pro. Wave presets only run on DLMM Pro and are dimmed on DLMM.
-
 The bar shows each step as it runs and tells you what stopped it if something goes wrong. If you click or type in the panel, or the page changes, a running preset stops straight away. Presets stay in sync across open Meteora tabs.
+
+## DLMM Pro
+
+Quick Presets works on Meteora's DLMM Pro pools from version 0.5.0, and with the Wave strategy from 0.6.0. Open a DLMM Pro pool and the bar is there, with the presets you already saved.
+
+<div align="center">
+
+<img src="docs/images/dlmm-pro-panel.png" width="340" alt="The Create Position panel on a DLMM Pro pool after running the preset 2 SOL, Bid Ask, -74%. The bar reads: Ready, -74.15% to -0.89%. Review, then create. The amount, the Bid-Ask strategy and the price range below it are filled in.">
+
+<sub>A preset run on a DLMM Pro pool with a tick spacing of 128. The presets and wallet balance shown are examples.</sub>
+
+</div>
+
+| | DLMM | DLMM Pro |
+| --- | --- | --- |
+| **SOL, Token and Ratio presets** | Yes | Yes |
+| **Range by percent** | Yes | Yes, moved to the nearest tick the pool allows |
+| **Range by total bins** | Yes | No, these pools have no bins |
+| **Spot, Curve and Bid Ask** | Yes | Yes |
+| **Wave** | No, DLMM doesn't have it | Yes, with a % range |
+
+- **Check the Ready message for your exact range.** DLMM Pro uses ticks instead of bins, so on a pool with a tick spacing of 128, -74% can become -73.9% or -74.15%.
+- **Presets that can't run on a pool are dimmed.** Click one and the bar tells you why and what to change.
+- **DLMM Pro is still in beta at Meteora.** Your wallet may need access before its pools open.
 
 ## Install
 
@@ -67,7 +92,7 @@ To update, replace the folder with the new version and click the reload icon on 
 
 ## How to use it
 
-1. Open a TOKEN/SOL pool on Meteora and go to the Create Position panel.
+1. Open a TOKEN/SOL pool on DLMM or DLMM Pro and go to the Create Position panel.
 2. Click **+ Add** to make a preset, or use the example it starts with (2 SOL, Bid Ask, -74%).
 3. Click a preset and wait for the green **Ready** message.
 4. **Check the panel**, then create the position in Meteora as usual.
