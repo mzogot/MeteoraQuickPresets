@@ -202,8 +202,9 @@ export async function applyPreset(
         : preset.side === 'ratio'
           ? await setRatioRange(preset, pool, panel, range, settle, signal)
           : await setRange(preset, pool, lastRange, panel, range, settle, signal);
-    verifyPanel(preset, panel());
-    return { summary, range: range() };
+    const filled = range();
+    verifyPanel(preset, panel(), filled.bins);
+    return { summary, range: filled };
   } catch (error) {
     if (error instanceof PresetError) {
       throw new PresetError(`${error.message} ${PARTIAL_FILL_NOTE}`);
@@ -212,7 +213,7 @@ export async function applyPreset(
   }
 }
 
-function verifyPanel(preset: Preset, current: Panel): void {
+function verifyPanel(preset: Preset, current: Panel, bins: number | null): void {
   const mismatch = findMismatch(preset, {
     sol: parseNumber(current.tokenY.input.value),
     strategySelected: isStrategySelected(current, preset.strategy),
@@ -221,6 +222,7 @@ function verifyPanel(preset: Preset, current: Panel): void {
     tokenBalance: readTokenBalance(current),
     // Read fresh, so a price that moved during the run fails the ratio check.
     poolPrice: preset.side === 'ratio' ? readPoolPrice().value : undefined,
+    bins,
   });
   if (mismatch) throw new PresetError(mismatch);
 }

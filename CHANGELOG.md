@@ -2,6 +2,12 @@
 
 Notable changes to Quick Presets for Meteora. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.2] - 2026-12-28
+
+### Fixed
+
+- A preset no longer says Ready when its range has more bins than Meteora allows in one position, which is 1,400. On pools with a small bin step, a wide range such as -74% can need thousands. The bar now tells you how many it needs and to use a narrower range.
+
 ## [0.7.1] - 2026-12-28
 
 ### Changed

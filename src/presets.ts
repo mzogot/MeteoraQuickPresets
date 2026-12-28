@@ -183,7 +183,12 @@ export interface PanelState {
   tokenBalance: number;
   /** SOL per token. Only ratio presets need it. */
   poolPrice?: number;
+  /** Null on DLMM Pro, which has no bins, or when the panel doesn't show a count. */
+  bins?: number | null;
 }
+
+/** The most bins one position can hold. Fixed in Meteora's on-chain program. */
+const MAX_POSITION_BINS = 1400;
 
 // Wide enough for a balance Meteora shortens, such as "4.94M".
 const AMOUNT_TOLERANCE = 0.01;
@@ -256,6 +261,9 @@ export function findMismatch(preset: Preset, state: PanelState): string | null {
   // Meteora locks Auto-Fill or turns it off when the range holds only SOL. This catches it if not.
   if (preset.autoFill && !(state.tokenAmount > 0)) {
     return 'The token amount is empty, so this may be only SOL. Check Auto-Fill and the price range.';
+  }
+  if (state.bins && state.bins > MAX_POSITION_BINS) {
+    return `This range needs ${state.bins} bins on this pool, but a position can have at most ${MAX_POSITION_BINS}. Use a narrower range or a pool with a larger bin step.`;
   }
   return null;
 }

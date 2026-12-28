@@ -212,6 +212,16 @@ test('reports a panel that differs from the preset', () => {
   assert.match(findMismatch(preset, { ...state, autoFillOn: true })!, /Auto-Fill/);
 });
 
+test('refuses a range with more bins than Meteora allows in one position', () => {
+  const state = { sol: 2, strategySelected: true, autoFillOn: false, tokenAmount: 0, tokenBalance: 0 };
+  // -74% on a pool with a bin step of 2, as seen on cbBTC-SOL.
+  assert.match(findMismatch(preset, { ...state, bins: 6738 })!, /6738 bins.*1400/);
+  assert.match(findMismatch(preset, { ...state, bins: 1401 })!, /1400/);
+  assert.equal(findMismatch(preset, { ...state, bins: 1400 }), null);
+  // DLMM Pro has no bins.
+  assert.equal(findMismatch(preset, { ...state, bins: null }), null);
+});
+
 test('catches Auto-Fill being on when its toggle reads as off', () => {
   const state = { sol: 2, strategySelected: true, autoFillOn: false, tokenAmount: 1234, tokenBalance: 0 };
   assert.match(findMismatch(preset, state)!, /single-sided/);
