@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/logo/icon128.png" width="128" alt="Meteora Quick Presets icon">
+<img src="assets/logo/icon128.png" width="128" alt="Quick Presets for Meteora icon">
 
-# Meteora Quick Presets
+# Quick Presets for Meteora
 
 **One-click presets for Meteora's DLMM and DLMM Pro Create Position panels.** Pick a preset and the amount, strategy and price range are filled in for you, on the SOL side, the token side or both at a ratio you choose. You still review and confirm every position yourself.
 
@@ -116,6 +116,8 @@ The bar reads Meteora's page directly, so a Meteora redesign can break it. When 
 | **Sends data** | One request to Meteora's own pool API (`dlmm.datapi.meteora.ag`, or `dlmm-pro.datapi.meteora.ag` on DLMM Pro) when you run a preset, to confirm the pool holds real SOL and, on DLMM Pro, to read its tick spacing. It sends the pool's address and nothing about you, your wallet or your presets. There are no analytics or accounts. |
 | **Wallet access** | None. It never reads your keys and never signs anything. It reads the balances Meteora shows on the page, to work out and check amounts, and never saves or sends them. |
 | **Stored data** | Your presets, in Chrome's local extension storage. Removing the extension deletes them. |
+
+The full [privacy policy](PRIVACY.md) covers the same points in more detail.
 
 ## Security
 

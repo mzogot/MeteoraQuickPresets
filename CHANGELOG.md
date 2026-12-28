@@ -1,6 +1,16 @@
 # Changelog
 
-Notable changes to Meteora Quick Presets. Versions follow [Semantic Versioning](https://semver.org/).
+Notable changes to Quick Presets for Meteora. Versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.7.1] - 2026-12-28
+
+### Changed
+
+- The extension is now called Quick Presets for Meteora, to make it clearer that it's an unofficial tool. Your saved presets stay as they are.
+
+### Added
+
+- A [privacy policy](PRIVACY.md) that lists what the extension reads, saves and sends.
 
 ## [0.7.0] - 2026-12-23
 

@@ -1,0 +1,11 @@
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:800px;overflow:hidden;color:#f6f4f1;font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;
+background:radial-gradient(700px 520px at 88% 12%,#f5a24b3d,transparent 70%),radial-gradient(600px 480px at 70% 105%,#a23bbd33,transparent 70%),#0c0c12;position:relative}
+.brand{position:absolute;left:72px;top:60px;display:flex;align-items:center;gap:14px;font-size:22px;font-weight:650}
+.brand img{width:44px}
+.copy{position:absolute;left:72px;top:0;height:800px;width:480px;display:flex;flex-direction:column;justify-content:center}
+h1{font-size:58px;line-height:1.06;letter-spacing:-1.6px;font-weight:750}
+h1 em{font-style:normal;white-space:nowrap;color:#f5a24b}
+p{font-size:24px;line-height:1.42;color:#b9b8c6;margin-top:24px}
+.note{position:absolute;left:72px;bottom:52px;font-size:16px;color:#8a899a}
+.shot{position:absolute;border-radius:22px;border:1px solid #43404f;box-shadow:0 30px 90px #000b}

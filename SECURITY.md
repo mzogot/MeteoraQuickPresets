@@ -1,6 +1,6 @@
 # Security policy
 
-Meteora Quick Presets fills in a form that controls real funds, so security reports are taken seriously.
+Quick Presets for Meteora fills in a form that controls real funds, so security reports are taken seriously.
 
 Please **don't** open a public issue for a vulnerability. Report it privately through
 [GitHub's security advisories](https://github.com/mzogot/MeteoraQuickPresets/security/advisories/new).

@@ -79,5 +79,5 @@ jobs:
           gh release create "v$VERSION" "$zip_name" "$zip_name.sha256" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Meteora Quick Presets $VERSION" \
+            --title "Quick Presets for Meteora $VERSION" \
             --notes-file release-notes.md

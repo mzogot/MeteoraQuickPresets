@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something Meteora Quick Presets should do
+description: Suggest something Quick Presets for Meteora should do
 labels: [enhancement]
 body:
   - type: textarea

@@ -1,4 +1,4 @@
-# Meteora Quick Presets
+# Quick Presets for Meteora
 
 ## Versioning and changelog
 

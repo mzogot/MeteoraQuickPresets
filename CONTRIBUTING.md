@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Meteora Quick Presets.
+Thanks for helping improve Quick Presets for Meteora.
 
 ## Reporting bugs and ideas
 
